@@ -3,7 +3,7 @@ import networkx as nx
 from scipy.spatial import KDTree
 import pickle
 
-# Wczytaj dane GTFS
+# Load GTFS data
 stops = pd.read_csv("GTFS/stops.txt")
 stop_times = pd.read_csv("GTFS/stop_times.txt")
 trips = pd.read_csv("GTFS/trips.txt")
@@ -14,11 +14,11 @@ print(trips.head(10))
 print(shapes.head(10))
 
 
-# Zbuduj graf GTFS
+# Build GTFS graph
 G_gtfs = nx.DiGraph()
 print("stworzono graf GTFS")
 
-# Dodaj wierzcholki (przystanki)
+# Add nodes (stops)
 for _, row in stops.iterrows():
     print(row["stop_name"])
     G_gtfs.add_node(row["stop_id"], 
@@ -27,16 +27,16 @@ for _, row in stops.iterrows():
                     lon=row["stop_lon"])
 print("dodano wierzcholki GTFS - przystanki")
 
-# Mapowanie trip_id na shape_id
+# Map trip_id to shape_id
 trip_to_shape = trips.set_index("trip_id")["shape_id"].to_dict()
 
-# Geometria shape_id na liste punktow
+# Geometry for shape_id to list of points
 shape_geometries = shapes.sort_values("shape_pt_sequence").groupby("shape_id").apply(
     lambda df: list(zip(df["shape_pt_lat"], df["shape_pt_lon"]))
 ).to_dict()
 print("geometrie shape_id zbudowane")
 
-# Dodaj krawedzie miedzy przystankami # to zajmuje najwięcej czasu
+# Add edges between stops # this takes most time
 for trip_id, group in stop_times.groupby("trip_id"):
     group_sorted = group.sort_values("stop_sequence")
     shape_id = trip_to_shape.get(trip_id)
@@ -54,11 +54,11 @@ for trip_id, group in stop_times.groupby("trip_id"):
         prev_row = row
 print("dodano krawedzie GTFS piedzy przystankami")
 
-# Wczytaj graf miasta
+# Load city graph
 G_city = nx.read_graphml("berlin_graf_Mitte_with_TEU_and_POI.graphml")
 print("wczytano graf miasta")
 
-# Dopasuj przystanki GTFS do najbliższych węzłów ulicznych
+# Match GTFS stops to nearest street nodes
 city_coords = []
 city_node_ids = []
 
@@ -77,7 +77,7 @@ for _, row in stops.iterrows():
     stop_to_city_node[row["stop_id"]] = closest_node_id
 print("dopasowano przystanki GTFS do najblizszych wezlow ulicznych")
 
-# Dodaj przystanki do grafu miasta i polaczenia z ulicami
+# Add stops to city graph and connections to streets
 for stop_id, city_node_id in stop_to_city_node.items():
     stop_data = G_gtfs.nodes[stop_id]
     G_city.add_node(stop_id,
@@ -88,7 +88,7 @@ for stop_id, city_node_id in stop_to_city_node.items():
     G_city.add_edge(city_node_id, stop_id, type="connection", weight=0)
 print("dodano przystanki GTFS do grafu miasta i polaczenia z ulicami")
 
-# Dodaj krawedzie transportowe miedzy przystankami
+# Add transport edges between stops
 for u, v, data in G_gtfs.edges(data=True):
     if u in G_city.nodes and v in G_city.nodes:
         G_city.add_edge(u, v,
@@ -100,18 +100,18 @@ for u, v, data in G_gtfs.edges(data=True):
                         geometry=data.get("geometry"))
 print("dodano krawedzie transportowe miedzy przystankami GTFS w grafie miasta")
 
-# # Zapisz wynikowy graf do .gpickle (pełne dane, bez modyfikacji, plik binarny)
+# # Save resulting graph to .gpickle (full data, unmodified, binary file)
 # nx.write_gpickle(G_city, "berlin_graf_Mitte_with_TEU_and_POI_and_GTFS.gpickle")
 # print("Dane GTFS zostały dodane do grafu i zapisane jako berlin_graf_Mitte_with_TEU_and_POI_and_GTFS.gpickle.")
 
-# # Konwersja geometry do string (jeśli jest listą)
+# # Convert geometry to string (if it's a list)
 # for u, v, data in G_city.edges(data=True):
 #     if isinstance(data.get("geometry"), list):
 #         print(data["geometry"])
 #         data["geometry"] = str(data["geometry"])
 #         print(data["geometry"])
 
-# Konwersja geometry do WKT (jeśli jest listą)
+# Convert geometry to WKT (if it's a list)
 for u, v, data in G_city.edges(data=True):
     geom = data.get("geometry")
     if isinstance(geom, list):
@@ -120,15 +120,14 @@ for u, v, data in G_city.edges(data=True):
             data["geometry"] = line.wkt
         except Exception as e:
             print(f"Błąd konwersji geometrii dla krawędzi {u}-{v}: {e}")
-            del data["geometry"]  # opcjonalnie usuń, jeśli nie da się skonwertować
+            del data["geometry"]  # optionally remove if conversion fails
 
-# Zapisz wynikowy graf do .graphml (czytelny, zgodny z GIS)
+# Save the resulting graph to .graphml (readable, GIS-compatible)
 nx.write_graphml(G_city, "berlin_graf_Mitte_with_TEU_and_POI_and_GTFS.graphml")
 print("Dane GTFS zostały dodane do grafu i zapisane jako berlin_graf_Mitte_with_TEU_and_POI_and_GTFS.graphml.")
 
-# Zapisz wynikowy graf do .gpickle (pełne dane, bez modyfikacji, plik binarny)
+# Save the resulting graph to .gpickle (full data, unmodified, binary file)
 with open("berlin_graph_with_gtfs_integrated.gpickle", "wb") as f:
     pickle.dump(G_city, f)    
 # nx.write_gpickle(G_city, "berlin_graf_Mitte_with_TEU_and_POI_and_GTFS.gpickle")
 print("Dane GTFS zostały dodane do grafu i zapisane jako berlin_graf_Mitte_with_TEU_and_POI_and_GTFS.gpickle.")
-

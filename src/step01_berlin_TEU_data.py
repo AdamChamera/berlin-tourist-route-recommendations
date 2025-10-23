@@ -1,4 +1,3 @@
-
 import pandas as pd
 import os
 import osmnx as ox
@@ -9,32 +8,32 @@ import folium
 os.environ["http_proxy"] = ""
 os.environ["https_proxy"] = ""
 
-##### Pobieranie oryginalnego grafu miasta
-# Pobierz graf drogowy Berlina i zapisz go jako graphml - sama dzielnica Mitte
+##### Downloading the original city graph
+# Download Berlin's road network and save it as GraphML - only the Mitte district
 place_name = "Mitte, Berlin, Germany"
 G = ox.graph_from_place(place_name, network_type='all')
 ox.save_graphml(G, filepath="berlin_graf_Mitte_without_TEU.graphml")
 
-# Rysuj graf i zapisz go jako plik PDF
+# Plot the graph and save it as a PDF file
 fig, ax = ox.plot_graph(G, node_size=1, edge_color='gray', edge_linewidth=0.5)
 fig.savefig("berlin_graph_Mitte_without_TEU.pdf", dpi=300)
 print("Zapisano wykres jako berlin_graph_Mitte_without_TEU.pdf")
 
-##### Pobieranie i dodawanie danych TEU do grafu miasta
-# Wczytanie danych TEU z pliku csv
+##### Downloading and adding TEU data to the city graph
+# Read TEU data from CSV file
 csv_file = 'mq_hr_2024_12_file_mit_strasse_und_richtung.csv'
 df = pd.read_csv(csv_file)
 print(df.head())
 
-# Grupuj dane TEU według nazwy ulicy
+# Group TEU data by street name
 teu_grouped = df.groupby('strasse')
 
-# Stwórz słownik: nazwa ulicy : lista słowników z danymi TEU
+# Create dictionary: street name -> list of TEU data dicts
 teu_dict = {}
 for street, group in teu_grouped:
     teu_dict[street] = group.to_dict(orient='records')
 
-# Dodaj dane TEU jako listę słowników do krawędzi w grafie
+# Add TEU data (list of dicts) to edges in the graph
 for u, v, k, data in G.edges(keys=True, data=True):
     street_name = data.get('name')
     if isinstance(street_name, list):
@@ -46,13 +45,6 @@ for u, v, k, data in G.edges(keys=True, data=True):
         if street_name in teu_dict:
             data['TEU_data'] = teu_dict[street_name]
 
-# Zapisz zmodyfikowany graf do pliku GraphML
+# Save the modified graph to a GraphML file
 ox.save_graphml(G, filepath="berlin_graf_Mitte_with_TEU.graphml")
 print("Dane TEU zostały dodane do grafu i zapisane jako berlin_graf_Mitte_with_TEU.graphml.")
-
-
-
-
-
-
-
